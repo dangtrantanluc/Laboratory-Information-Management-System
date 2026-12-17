@@ -55,7 +55,7 @@ function Lined({
       value={value}
       rows={rows}
       onChange={(e) => onChange?.(e.target.value)}
-      className="w-full resize-y border-0 border-b border-dotted border-ink/50 bg-[#fafdf7] px-1 py-1 font-serif text-[15px] outline-none focus:bg-[#f1f8ec]"
+      className="w-full resize-y border-0 border-b border-dotted border-ink/50 bg-plate/50 px-1 py-1 font-serif text-[15px] outline-none focus:bg-blueberry/[0.05]"
     />
   );
 }
@@ -78,7 +78,7 @@ function Paper({
   const set = <K extends keyof EvalDraft>(k: K, v: EvalDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const setNd = (k: api.Nd90Key, v: string) => setDraft((d) => ({ ...d, nd90: { ...d.nd90, [k]: v } }));
   const allowed = CLASSES.filter((c) => suggested && api.CLASS_ORDER[c] <= api.CLASS_ORDER[suggested]);
-  const inputCls = 'border-0 border-b border-dotted border-ink/50 bg-[#fafdf7] px-1 font-serif outline-none';
+  const inputCls = 'border-0 border-b border-dotted border-ink/50 bg-plate/50 px-1 font-serif outline-none';
 
   return (
     <div className="mx-auto max-w-[820px] bg-white px-6 py-8 font-serif text-[15px] leading-relaxed text-ink sm:px-12">
@@ -195,7 +195,7 @@ function Paper({
           <select
             value={draft.self_class ?? ''}
             onChange={(e) => set('self_class', (e.target.value || null) as api.EvalClass | null)}
-            className="rounded border border-hairline bg-[#fafdf7] px-2 py-1 font-serif"
+            className="rounded border border-hairline bg-plate/50 px-2 py-1 font-serif"
           >
             <option value="">-- Chọn --</option>
             {CLASSES.map((c) => (
@@ -250,7 +250,7 @@ function Paper({
             value={draft.unit_class ?? ''}
             disabled={!suggested}
             onChange={(e) => set('unit_class', (e.target.value || null) as api.EvalClass | null)}
-            className="rounded border border-hairline bg-[#fafdf7] px-2 py-1 font-serif"
+            className="rounded border border-hairline bg-plate/50 px-2 py-1 font-serif"
           >
             <option value="">-- Chọn --</option>
             {allowed.map((c) => (
@@ -325,7 +325,7 @@ export function Nd90Sheet(props: {
           <Printer size={16} /> In phiếu
         </Button>
       </div>
-      <div className="rounded-lg border border-hairline bg-[#f4f8f1] py-6 shadow-sm">
+      <div className="rounded-lg border border-hairline bg-plate py-6 shadow-sm">
         <div className="mx-auto max-w-[820px] shadow-md">
           <Paper {...props} />
         </div>

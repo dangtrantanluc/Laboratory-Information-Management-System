@@ -1,7 +1,7 @@
 /**
- * Phiếu chấm điểm — bám bố cục hệ thống đánh giá của Trường: đầu bảng xanh lá, dòng
- * nhóm màu vàng (thu gọn được), khối tiêu chí nền xanh dương, mỗi mức một dòng với hai
- * nút chọn "Cá nhân tự chấm" / "Hội đồng", cột minh chứng, cuối bảng là các dòng tổng.
+ * Phiếu chấm điểm — giữ BỐ CỤC của phiếu Trường (nhóm thu gọn được, mỗi tiêu chí một
+ * khối, mỗi mức một dòng với hai nút chọn "Cá nhân tự chấm" / "Hội đồng", cột minh
+ * chứng, cuối bảng là các dòng tổng) nhưng theo màu sắc chung của hệ thống.
  *
  * Cột Hội đồng để trống ở tiêu chí nào = đồng ý mức tự chấm (hiện mờ). Hội đồng chọn khác
  * mức tự chấm thì ô đó được tô viền cam để người đọc thấy ngay chỗ lệch.
@@ -13,22 +13,24 @@ import { cn } from '@/lib/cn';
 import type { BonusDraft, EvalDraft, LiveSide } from './useEvalDraft';
 import { EvidenceModal } from './EvidenceModal';
 
-const HEAD = 'bg-[#43913f] text-white';
-const GROUP_ROW = 'bg-[#fffbd6]';
-const CRIT_BG = 'bg-[#b8cdf0]';
-const BORDER = 'border-[#cfe2c8]';
+const HEAD = 'bg-plate text-xs font-semibold uppercase tracking-wide text-subink';
+const GROUP_ROW = 'bg-blueberry/[0.07] text-ink';
+const CRIT_ROW = 'bg-plate/60';
+const LEVEL_ROW = 'bg-surface transition-colors hover:bg-plate/40';
+const BORDER = 'border-hairline';
+const TOTAL = 'text-center font-semibold text-blueberry';
 
 function HintIcon({ text }: { text: string | null }) {
   if (!text) return null;
   return (
-    <span title={text} className="ml-1 inline-flex cursor-help align-middle text-ink/80">
+    <span title={text} className="ml-1 inline-flex cursor-help align-middle text-stem">
       <Info size={15} />
     </span>
   );
 }
 
 /** Nút chọn vẽ tay: chỉ-xem vẫn hiện rõ mức đã chọn (radio "disabled" của trình duyệt
- *  bị tô xám, khó đọc), giống hệ thống của Trường — vòng trắng, đã chọn thì có chấm xanh. */
+ *  bị tô xám, khó đọc). */
 function Radio({
   checked,
   disabled,
@@ -53,14 +55,14 @@ function Radio({
       disabled={disabled}
       onClick={onChange}
       className={cn(
-        'inline-flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 bg-white align-middle transition-colors',
-        checked ? 'border-[#6aa86a]' : 'border-[#a9b8a9]',
-        !disabled && 'cursor-pointer hover:border-[#2e7d32]',
+        'inline-flex h-5 w-5 items-center justify-center rounded-full border-2 bg-surface align-middle transition-colors',
+        checked ? 'border-blueberry' : 'border-stem/40',
+        !disabled && 'cursor-pointer hover:border-blueberry',
         disabled && 'cursor-default',
         diff && checked && 'ring-2 ring-warning ring-offset-1',
       )}
     >
-      {checked && <span className={cn('h-3 w-3 rounded-full bg-[#5c9e5c]', faded && 'opacity-45')} />}
+      {checked && <span className={cn('h-2.5 w-2.5 rounded-full bg-blueberry', faded && 'opacity-40')} />}
     </button>
   );
 }
@@ -95,39 +97,39 @@ export function ScoreSheet({
   const setBonus = (i: number, patch: Partial<BonusDraft>) =>
     setDraft((d) => ({ ...d, bonus: d.bonus.map((b, j) => (j === i ? { ...b, ...patch } : b)) }));
 
-  const cell = cn('border px-3 py-2.5', BORDER);
+  const cell = cn('border px-3 py-2', BORDER);
   const num = (c: number) => api.centsToStr(c);
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-[#cfe2c8] bg-white">
-      <table className="w-full min-w-[960px] border-collapse text-[15px] text-ink">
+    <div className="overflow-x-auto rounded-xl border border-hairline bg-surface shadow-card scrollbar-thin">
+      <table className="w-full min-w-[960px] border-collapse text-sm text-ink">
         <thead>
           <tr className={HEAD}>
-            <th rowSpan={2} className={cn(cell, 'w-[110px] font-semibold')}>
+            <th rowSpan={2} className={cn(cell, 'w-[110px]')}>
               Tiêu chuẩn
               <br />
               Tiêu chí
             </th>
-            <th rowSpan={2} className={cn(cell, 'font-semibold')}>Nội dung</th>
-            <th rowSpan={2} className={cn(cell, 'w-[110px] font-semibold')}>
+            <th rowSpan={2} className={cn(cell, 'text-left')}>Nội dung</th>
+            <th rowSpan={2} className={cn(cell, 'w-[110px]')}>
               Điểm
               <br />
               Quy định
             </th>
             <th colSpan={2} className={cn(cell, 'h-1 p-0')} />
-            <th rowSpan={2} className={cn(cell, 'w-[100px] font-semibold')}>
+            <th rowSpan={2} className={cn(cell, 'w-[100px]')}>
               Minh
               <br />
               chứng
             </th>
           </tr>
           <tr className={HEAD}>
-            <th className={cn(cell, 'w-[115px] text-sm font-semibold')}>
+            <th className={cn(cell, 'w-[115px]')}>
               Cá nhân
               <br />
               Tự chấm
             </th>
-            <th className={cn(cell, 'w-[115px] text-sm font-semibold')}>
+            <th className={cn(cell, 'w-[115px]')}>
               Hội đồng
               <br />
               ĐGKQTHCV
@@ -165,15 +167,15 @@ export function ScoreSheet({
                     const councilLv = councilOwn ?? selfLv;
                     return (
                       <Fragment key={c.id}>
-                        <tr className={CRIT_BG}>
+                        <tr className={CRIT_ROW}>
                           <td rowSpan={c.levels.length + 1} className={cn(cell, 'text-center align-middle')}>
                             {c.code}
                           </td>
-                          <td className={cn(cell, 'font-semibold italic')}>
+                          <td className={cn(cell, 'font-medium')}>
                             {c.title}
                             <HintIcon text={c.hint} />
                           </td>
-                          <td className={cn(cell, 'text-center font-semibold italic')}>{Number(c.max_points)}</td>
+                          <td className={cn(cell, 'text-center font-medium')}>{Number(c.max_points)}</td>
                           <td className={cell} />
                           <td className={cell} />
                           <td rowSpan={c.levels.length + 1} className={cn(cell, 'text-center align-middle')}>
@@ -182,8 +184,8 @@ export function ScoreSheet({
                               onClick={() => setEvidenceFor(c)}
                               title="Minh chứng"
                               className={cn(
-                                'inline-flex items-center gap-1 rounded-md border bg-white px-2.5 py-1 text-sm',
-                                c.evidence_count ? 'border-[#43913f] text-[#2e7d32]' : 'border-transparent bg-transparent text-ink/50 hover:border-[#43913f]',
+                                'inline-flex items-center gap-1 rounded-md border bg-surface px-2.5 py-1 text-sm',
+                                c.evidence_count ? 'border-blueberry/40 text-blueberry' : 'border-transparent bg-transparent text-stem hover:border-hairline hover:text-blueberry',
                               )}
                             >
                               <Paperclip size={15} />
@@ -192,13 +194,13 @@ export function ScoreSheet({
                           </td>
                         </tr>
                         {c.levels.map((lv) => (
-                          <tr key={lv.id} className={CRIT_BG}>
-                            <td className={cn(cell, 'border-dashed')}>
+                          <tr key={lv.id} className={LEVEL_ROW}>
+                            <td className={cn(cell, '')}>
                               {lv.label}
                               <HintIcon text={lv.hint} />
                             </td>
-                            <td className={cn(cell, 'border-dashed text-center')}>{Number(lv.points)}</td>
-                            <td className={cn(cell, 'border-dashed text-center')}>
+                            <td className={cn(cell, 'text-center')}>{Number(lv.points)}</td>
+                            <td className={cn(cell, 'text-center')}>
                               <Radio
                                 label={`Tự chấm ${c.code}: ${lv.label}`}
                                 checked={selfLv === lv.id}
@@ -206,7 +208,7 @@ export function ScoreSheet({
                                 onChange={() => pickSelf(c.id, lv.id)}
                               />
                             </td>
-                            <td className={cn(cell, 'border-dashed text-center')}>
+                            <td className={cn(cell, 'text-center')}>
                               <Radio
                                 label={`Hội đồng ${c.code}: ${lv.label}`}
                                 checked={councilLv === lv.id}
@@ -227,10 +229,10 @@ export function ScoreSheet({
 
           {/* ── Tổng ── */}
           <tr>
-            <td colSpan={2} className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>Tổng điểm ban đầu</td>
-            <td className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>100</td>
-            <td className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>{num(live.self.base)}</td>
-            <td className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>{num(live.council.base)}</td>
+            <td colSpan={2} className={cn(cell, cn(TOTAL, 'text-base'))}>Tổng điểm ban đầu</td>
+            <td className={cn(cell, cn(TOTAL, 'text-base'))}>100</td>
+            <td className={cn(cell, cn(TOTAL, 'text-base'))}>{num(live.self.base)}</td>
+            <td className={cn(cell, cn(TOTAL, 'text-base'))}>{num(live.council.base)}</td>
             <td className={cell} />
           </tr>
           <tr>
@@ -257,7 +259,7 @@ export function ScoreSheet({
                         value={b.description}
                         onChange={(e) => setBonus(i, { description: e.target.value })}
                         placeholder="Nội dung điểm cộng (vd: Bài báo ISI/Scopus, giải thưởng…)"
-                        className="w-full rounded-md border border-hairline px-2 py-1.5"
+                        className="w-full rounded-md border border-hairline bg-surface px-2 py-1.5 focus:border-blueberry focus:outline-none"
                       />
                     ) : (
                       b.description
@@ -319,7 +321,7 @@ export function ScoreSheet({
                           bonus: [...d.bonus, { description: '', self_points: '0', council_points: editCouncil ? '0' : null }],
                         }))
                       }
-                      className="inline-flex items-center gap-1 text-sm font-medium text-[#2e7d32]"
+                      className="inline-flex items-center gap-1 text-sm font-medium text-blueberry"
                     >
                       <Plus size={14} /> Thêm khoản điểm cộng (tối đa {Number(form.template.bonus_max)} điểm)
                     </button>
@@ -329,18 +331,18 @@ export function ScoreSheet({
             </>
           )}
           <tr>
-            <td colSpan={3} className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>Tổng điểm đánh giá</td>
-            <td className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>{num(live.self.total)}</td>
-            <td className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>{num(live.council.total)}</td>
+            <td colSpan={3} className={cn(cell, cn(TOTAL, 'text-base'))}>Tổng điểm đánh giá</td>
+            <td className={cn(cell, cn(TOTAL, 'text-base'))}>{num(live.self.total)}</td>
+            <td className={cn(cell, cn(TOTAL, 'text-base'))}>{num(live.council.total)}</td>
             <td className={cell} />
           </tr>
           <tr>
-            <td colSpan={3} className={cn(cell, 'text-center text-lg font-bold text-[#2e7d32]')}>
+            <td colSpan={3} className={cn(cell, cn(TOTAL, 'text-base'))}>
               Hệ số điều chỉnh
               <HintIcon text="Mặc định 1. Chỉ Hội đồng đặt, trong khoảng (0; 1], khác 1 phải ghi lý do." />
             </td>
-            <td className={cn(cell, 'text-center text-lg font-bold')}>{Number(draft.coefficient)}</td>
-            <td className={cn(cell, 'text-center text-lg font-bold')}>
+            <td className={cn(cell, 'text-center text-base font-semibold')}>{Number(draft.coefficient)}</td>
+            <td className={cn(cell, 'text-center text-base font-semibold')}>
               {editCouncil ? (
                 <input
                   type="number"
@@ -364,20 +366,20 @@ export function ScoreSheet({
                 <input
                   value={draft.coefficient_reason}
                   onChange={(e) => setDraft((d) => ({ ...d, coefficient_reason: e.target.value }))}
-                  className="w-full rounded-md border border-hairline px-2 py-1.5"
+                  className="w-full rounded-md border border-hairline bg-surface px-2 py-1.5 focus:border-blueberry focus:outline-none"
                 />
               </td>
             </tr>
           )}
-          <tr>
-            <td colSpan={3} className={cn(cell, 'text-center text-xl font-bold text-[#2e7d32]')}>Tổng điểm cuối cùng</td>
-            <td className={cn(cell, 'text-center text-xl font-bold text-[#2e7d32]')}>{live.self.final.toFixed(1)}</td>
-            <td className={cn(cell, 'text-center text-xl font-bold text-[#2e7d32]')}>{live.council.final.toFixed(1)}</td>
+          <tr className="bg-blueberry/[0.07]">
+            <td colSpan={3} className={cn(cell, cn(TOTAL, 'text-lg'))}>Tổng điểm cuối cùng</td>
+            <td className={cn(cell, cn(TOTAL, 'text-lg'))}>{live.self.final.toFixed(1)}</td>
+            <td className={cn(cell, cn(TOTAL, 'text-lg'))}>{live.council.final.toFixed(1)}</td>
             <td className={cell} />
           </tr>
         </tbody>
       </table>
-      {form.template.source && <p className="border-t border-hairline px-4 py-3 text-sm text-subink">Nhập từ {form.template.source}</p>}
+      {form.template.source && <p className="border-t border-hairline px-4 py-2.5 text-xs text-subink">Nhập từ {form.template.source}</p>}
       {evidenceFor && (
         <EvidenceModal form={form} criterion={evidenceFor} onClose={() => setEvidenceFor(null)} onChanged={onReload} />
       )}
