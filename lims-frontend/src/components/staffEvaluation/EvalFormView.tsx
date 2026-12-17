@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ReasonModal } from '@/components/quarterlySampleReports/ReportActionModals';
@@ -25,6 +26,17 @@ export const STATUS_TONE: Record<api.FormStatus, BadgeTone> = {
   reviewed: 'info',
   finalized: 'success',
 };
+
+function Stat({ label, value, accent, small }: { label: string; value: string; accent?: boolean; small?: boolean }) {
+  return (
+    <div className="min-w-[96px] rounded-lg bg-plate px-3 py-1.5">
+      <div className="text-[11px] uppercase tracking-wide text-subink">{label}</div>
+      <div className={small ? 'text-xs font-semibold leading-5 text-ink' : `text-lg font-semibold leading-6 ${accent ? 'text-blueberry' : 'text-ink'}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
 
 export function EvalFormView({
   form,
@@ -69,25 +81,29 @@ export function EvalFormView({
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-hairline bg-surface px-4 py-3 text-sm">
-        <span className="font-semibold text-ink">{form.full_name}</span>
-        <Badge tone={STATUS_TONE[form.status]} dot>
-          {form.status_label}
-        </Badge>
-        <span className="text-subink">
-          Gợi ý theo điểm Hội đồng ({live.council.final.toFixed(1)}):{' '}
-          <b className="text-ink">{suggested ? api.CLASS_LABELS[suggested] : 'Không xếp loại'}</b>
-        </span>
-        {form.unit_class && (
-          <span className="text-subink">
-            Viện đề xuất: <b className="text-ink">{api.CLASS_LABELS[form.unit_class]}</b>
+      <Card className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="text-base font-semibold text-ink">{form.full_name}</span>
+          <Badge tone={STATUS_TONE[form.status]} dot>
+            {form.status_label}
+          </Badge>
+          {form.period.status === 'locked' && <Badge tone="muted">Kỳ đã khoá</Badge>}
+          <span className="w-full text-xs text-subink">
+            {[form.job_title, form.department_name].filter(Boolean).join(' · ') || form.template.name}
+            {form.period.self_deadline && form.can_edit_self && ` · Hạn tự đánh giá ${formatDate(form.period.self_deadline)}`}
           </span>
-        )}
-        {form.period.self_deadline && form.can_edit_self && (
-          <span className="text-subink">Hạn tự đánh giá: {formatDate(form.period.self_deadline)}</span>
-        )}
-        {form.period.status === 'locked' && <Badge tone="muted">Kỳ đã khoá</Badge>}
-      </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat label="Tự chấm" value={live.self.final.toFixed(1)} />
+          <Stat label="Hội đồng" value={live.council.final.toFixed(1)} accent />
+          <Stat
+            label="Gợi ý theo điểm"
+            value={!live.council.complete ? 'Chưa chấm đủ' : suggested ? api.CLASS_LABELS[suggested] : 'Không xếp loại'}
+            small
+          />
+          <Stat label="Viện đề xuất" value={form.unit_class ? api.CLASS_LABELS[form.unit_class] : '—'} small />
+        </div>
+      </Card>
 
       {form.status === 'returned' && form.return_reason && (
         <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm">

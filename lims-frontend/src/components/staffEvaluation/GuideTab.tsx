@@ -27,7 +27,7 @@ export function GuideTab() {
         <ol className="flex flex-col gap-3 text-sm">
           {STEPS.map(([t, d], i) => (
             <li key={t} className="flex gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#43913f] text-xs font-bold text-white">{i + 1}</span>
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blueberry text-xs font-bold text-white">{i + 1}</span>
               <span>
                 <b className="text-ink">{t}.</b> <span className="text-subink">{d}</span>
               </span>
