@@ -348,6 +348,13 @@ export function canManageIntake(user: CurrentUser | null): boolean {
   return hasPermission(user, 'intake', 'manage') || user?.role === 'admin' || user?.role === 'reception';
 }
 /**
+ * m56 — khớp `_privileged` của sample_flow_service: đổi/lùi trạng thái phiếu và xuất
+ * Sổ nhận mẫu (chứa PII khách hàng — khối lab bị che nên không xuất được).
+ */
+export function canDecideIntake(user: CurrentUser | null): boolean {
+  return !!user && ['admin', 'leader', 'qms', 'reception'].includes(user.role);
+}
+/**
  * Sửa NỘI DUNG HÀNH CHÍNH của phiếu chuyển — ghi chú, tên mẫu, số lượng
  * (admin/leader/reception). KHÔNG còn bao gồm cột kết quả: xem canEnterDispatchResult.
  */

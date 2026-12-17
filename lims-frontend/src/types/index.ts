@@ -6,6 +6,7 @@
 // FormSubmission dùng chung vòng đời duyệt với LabRegistration (chờ/duyệt/từ chối).
 // `export *` không đưa tên vào phạm vi của chính tệp này nên phải import tường minh.
 import type { RegistrationStatus } from './research';
+import type { IntakeFormFields } from './intakeForm';
 
 // ── Roles & Auth ────────────────────────────────────────────────
 export type Role =
@@ -286,7 +287,7 @@ export interface SampleDispatch {
   files: FormFile[];
 }
 
-export interface SampleIntake {
+export interface SampleIntake extends IntakeFormFields {
   id: string;
   code: string;
   /** m33 — liên kết sổ khách hàng; null = khách vãng lai HOẶC đang bị che PII (m26). */

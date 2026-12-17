@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Check, CircleDollarSign, AlertTriangle, XCircle } from 'lucide-react';
+import { Check, CircleDollarSign, AlertTriangle, Undo2, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/context/ToastContext';
+import { useAuth } from '@/context/AuthContext';
+import { canDecideIntake } from '@/lib/rbac';
 import { describeError } from '@/lib/errors';
 import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -64,10 +66,16 @@ export function IntakeWorkflow({
   // m42 — từ chối tiếp nhận là QUYẾT ĐỊNH KỸ THUẬT, bắt buộc lý do. Backend chặn
   // (400) nếu thiếu; modal ở đây để người dùng không phải gặp lỗi mới biết.
   const [rejectOpen, setRejectOpen] = useState(false);
+  // m56 — lùi bước để sửa phiếu (kể cả đã trả kết quả / đã huỷ). Bắt buộc lý do.
+  const [revertOpen, setRevertOpen] = useState(false);
+  const { user } = useAuth();
+  const prev = intake.previous_status as IntakeStatus | null | undefined;
+  const canRevert = canManage && canDecideIntake(user) && !!prev;
 
   const status = intake.status;
   const flowIdx = INTAKE_FLOW.indexOf(status);
   const cancelled = status === 'cancelled' || status === 'rejected';
+  const closed = cancelled || status === 'completed';
   const unpaid = intake.payment_status === 'unpaid' || intake.payment_status === 'partial';
   // Cảnh báo (không chặn): chuyển lab khi khách chưa thanh toán đủ
   const showPayWarning = unpaid && ['received', 'quoted', 'quote_accepted'].includes(status);
@@ -181,6 +189,25 @@ export function IntakeWorkflow({
         </div>
       )}
 
+      {canRevert && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
+          {closed && (
+            <span className="text-xs text-subink">Phiếu đã đóng nên các trường bị khoá — muốn sửa, quay lại bước trước.</span>
+          )}
+          <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setRevertOpen(true)}>
+            <Undo2 size={14} /> Quay lại “{INTAKE_STATUS_LABELS[prev!]}”
+          </Button>
+        </div>
+      )}
+
+      {revertOpen && prev && (
+        <RevertModal
+          intake={intake}
+          target={prev}
+          onClose={() => setRevertOpen(false)}
+          onDone={() => { setRevertOpen(false); onChanged(); }}
+        />
+      )}
       {rejectOpen && (
         <RejectModal
           intake={intake}
@@ -340,6 +367,55 @@ function RejectModal({
       <p className="mt-2 text-xs text-subink">
         Nếu khách vẫn muốn làm dù mẫu không đạt, đừng từ chối — ghi{' '}
         <strong>tình trạng mẫu</strong> là “không đạt” kèm mô tả sai lệch, phiếu vẫn chạy tiếp.
+      </p>
+    </Modal>
+  );
+}
+
+
+/** m56 — quay phiếu về bước trước. Lý do bắt buộc: phiếu là hồ sơ, mọi lần lùi phải giải trình được. */
+function RevertModal({
+  intake, target, onClose, onDone,
+}: {
+  intake: SampleIntake; target: IntakeStatus; onClose: () => void; onDone: () => void;
+}) {
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    if (reason.trim().length < 3) return toast.error('Ghi rõ lý do quay lại');
+    setSaving(true);
+    try {
+      await flowApi.revertIntake(intake.id, reason.trim());
+      toast.success(`Đã đưa phiếu về "${INTAKE_STATUS_LABELS[target]}"`, 'Giờ có thể sửa phiếu.');
+      onDone();
+    } catch (err) {
+      const e = describeError(err);
+      toast.error(e.title, e.description);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Quay lại bước trước"
+      description={`Phiếu ${intake.code}: “${INTAKE_STATUS_LABELS[intake.status]}” → “${INTAKE_STATUS_LABELS[target]}”`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Hủy</Button>
+          <Button onClick={submit} loading={saving}>Quay lại</Button>
+        </>
+      }
+    >
+      <Field label="Lý do" required hint="VD: Ghi sai tên mẫu, khách đổi thông tin xuất hoá đơn, huỷ nhầm phiếu…">
+        <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+      </Field>
+      <p className="mt-2 text-xs text-subink">
+        Lý do được ghi vào ghi chú phiếu và nhật ký hệ thống. Phiếu kết quả đã phát hành (nếu có) vẫn giữ nguyên.
       </p>
     </Modal>
   );

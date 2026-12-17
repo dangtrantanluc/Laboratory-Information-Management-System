@@ -195,28 +195,37 @@ const TERMS = `
     </ol>
   </div>`;
 
+/** "2160000" → "2.160.000" — phiếu giấy ghi tiền theo kiểu Việt Nam, không kèm đơn vị. */
+const money = (v?: string | null) =>
+  v ? String(Math.round(Number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+
 /** Số dòng của bảng mẫu — đếm từ file gốc BM 7.1.01 (.docx): 15 hàng, 1 tiêu đề + 14. */
 const MIN_ROWS = 14;
 
 /** BM 7.1/01 — Phiếu nhận mẫu thử nghiệm (mặt trước + mặt sau quy định chung). */
 export function printIntake(it: SampleIntake) {
-  const ds = it.dispatches ?? [];
-  const filled = ds.map(
-    (d, i) =>
-      `<tr><td class="c">${i + 1}</td><td>${esc(d.sample_name || it.description)}</td>` +
-      `<td class="c">${esc(d.quantity ?? '')}</td><td>${esc(d.chi_tieu)}</td>` +
-      `<td>${esc(d.phuong_phap)}</td><td></td></tr>`,
-  );
-  if (filled.length === 0 && it.description) {
-    filled.push(`<tr><td class="c">1</td><td>${esc(it.description)}</td><td></td><td></td><td></td><td></td></tr>`);
+  // m56 — bảng mẫu lấy từ DÒNG MẪU của phiếu. Phiếu cũ chưa có dòng mẫu thì dựng từ chỉ
+  // tiêu đã chuyển. Trước m56 ô "Mô tả mẫu" bị in vào cột "Tên mẫu" — hai thứ khác nhau.
+  const row = (i: number, cells: unknown[]) =>
+    `<tr><td class="c">${i + 1}</td>${cells.map((c, k) => `<td${k === 1 ? ' class="c"' : ''}>${esc(c ?? '')}</td>`).join('')}</tr>`;
+  const ls = it.sample_lines ?? [];
+  const filled = ls.length
+    ? ls.map((l, i) => row(i, [l.sample_name, l.quantity, l.tests, l.method, l.description]))
+    : (it.dispatches ?? []).map((d, i) =>
+        row(i, [d.sample_name || it.sample_type, d.quantity, d.chi_tieu, d.phuong_phap, i === 0 ? it.description : '']));
+  if (filled.length === 0 && (it.sample_type || it.description)) {
+    filled.push(row(0, [it.sample_type, it.sample_count, '', '', it.description]));
   }
   const blanks = Array.from(
     { length: Math.max(0, MIN_ROWS - filled.length) },
     (_, i) => `<tr><td class="c">${filled.length + i + 1}</td><td></td><td></td><td></td><td></td><td></td></tr>`,
   );
 
-  const lang = it.result_language ?? '';
-  const ret = it.return_method ?? '';
+  // Ô tick: m56 cho tick nhiều ô; phiếu cũ chỉ có hai cột chọn đơn.
+  const o = it.form_options ?? {};
+  const langs: string[] = o.result_languages?.length ? o.result_languages : it.result_language ? [it.result_language] : [];
+  const rets: string[] = o.return_methods?.length ? o.return_methods : it.return_method ? [it.return_method] : [];
+  const by = o.method_by ?? [];
 
   const inner = `
     ${head(true, it.code)}
@@ -249,38 +258,39 @@ export function printIntake(it: SampleIntake) {
     <div class="opts">
       <div class="optrow">
         <span class="k">- Phương pháp thử nghiệm của:</span>
-        ${cb('Ribe')}${cb('Khách hàng')}${cb('Khác')}
+        ${cb('Ribe', by.includes('ribe'))}${cb('Khách hàng', by.includes('customer'))}${cb(
+          by.includes('other') && o.method_other ? `Khác: ${o.method_other}` : 'Khác', by.includes('other'))}
       </div>
       <div class="optrow">
         <span class="k">- Sử dụng nhà thầu phụ <sup>(4)</sup>:</span>
-        ${cb('Yêu cầu')}${cb('Không yêu cầu')}<span></span>
+        ${cb('Yêu cầu', o.subcontract === 'required')}${cb('Không yêu cầu', o.subcontract === 'not_required')}<span></span>
       </div>
       <div class="optrow">
         <span class="k">- Phiếu kết quả thử nghiệm:</span>
-        ${cb('Tiếng Việt', lang === 'vi')}${cb('Tiếng Anh', lang === 'en')}
-        <span class="cb2"><i class="bx"></i>Fax:<span class="tail"></span></span>
+        ${cb('Tiếng Việt', langs.includes('vi'))}${cb('Tiếng Anh', langs.includes('en'))}
+        <span class="cb2"><i class="bx${o.result_fax ? ' on' : ''}"></i>Fax:<span class="tail">${val(it.fax)}</span></span>
       </div>
       <div class="optrow">
         <span class="k">- Trả kết quả thử nghiệm:</span>
-        ${cb('Trả trực tiếp', ret === 'direct')}${cb('Thư', ret === 'mail')}
-        <span class="cb2"><i class="bx${ret === 'email' ? ' on' : ''}"></i>E-mail:<span class="tail">${
-          ret === 'email' ? val(it.email) : ''
+        ${cb('Trả trực tiếp', rets.includes('direct'))}${cb('Thư', rets.includes('mail'))}
+        <span class="cb2"><i class="bx${rets.includes('email') ? ' on' : ''}"></i>E-mail:<span class="tail">${
+          rets.includes('email') ? val(it.email) : ''
         }</span></span>
       </div>
       <div class="optrow">
         <span class="k">- Yêu cầu của khách hàng:</span>
-        <span style="grid-column: 2 / -1">${cb('Nhận lại mẫu sau khi thử nghiệm')}</span>
+        <span style="grid-column: 2 / -1">${cb('Nhận lại mẫu sau khi thử nghiệm', !!o.return_sample)}</span>
       </div>
 
       <div class="free"><span class="lb">- Những yêu cầu khác (nếu có):</span><span class="dot">${val(it.other_request)}</span></div>
       <div class="free"><span class="dot"></span></div>
-      <div class="free"><span class="lb">- Thông tin xuất hóa đơn:</span><span class="dot"></span></div>
-      <div class="free"><span class="lb">- Địa chỉ gửi thư:</span><span class="dot">${val(it.address)}</span></div>
-      <div class="free"><span class="lb">- Tên/ Số điện thoại người nhận:</span><span class="dot"></span></div>
+      <div class="free"><span class="lb">- Thông tin xuất hóa đơn:</span><span class="dot">${val(it.invoice_info)}</span></div>
+      <div class="free"><span class="lb">- Địa chỉ gửi thư:</span><span class="dot">${val(it.mail_address)}</span></div>
+      <div class="free"><span class="lb">- Tên/ Số điện thoại người nhận:</span><span class="dot">${val(it.recipient_info)}</span></div>
       <div class="free">
-        <span class="lb">- Lệ phí:</span><span class="dot">${val(it.fee_note)}</span>
-        <span class="lb">Ứng trước:</span><span class="dot sm">${val(it.paid_amount)}</span>
-        <span class="lb">Còn lại:</span><span class="dot sm"></span>
+        <span class="lb">- Lệ phí:</span><span class="dot">${it.fee_amount ? val(money(it.fee_amount)) : val(it.fee_note)}</span>
+        <span class="lb">Ứng trước:</span><span class="dot sm">${val(money(it.advance_amount ?? it.paid_amount))}</span>
+        <span class="lb">Còn lại:</span><span class="dot sm">${val(money(it.remaining_amount))}</span>
       </div>
       <div class="note">(Quy định chung về yêu cầu dịch vụ thử nghiệm ở mặt sau)</div>
     </div>

@@ -92,8 +92,8 @@ from app.models.form import FormTemplate, FormSubmission
 # --- GĐ2b: Nhận & Chuyển mẫu (reception → lab) ---
 from app.models.quotation import Quotation, QuotationItem, QuotationVersion
 from app.models.sample_flow import (
-    CustomerInfoRequest, IntakeContact, IntakeItem, SampleDispatch, SampleIntake,
-    TestParameter,
+    CustomerInfoRequest, IntakeContact, IntakeItem, IntakeSampleLine, SampleDispatch,
+    SampleIntake, TestParameter,
 )
 
 # --- m46: Phát hành phiếu kết quả thử nghiệm (BM 7.8/01) ---
@@ -186,7 +186,7 @@ __all__ = [
     "FormSubmission",
     # GĐ2b
     "SampleIntake",
-    "IntakeItem",
+    "IntakeItem", "IntakeSampleLine",
     "IntakeContact",
     "SampleDispatch",
     "CustomerInfoRequest",

@@ -3,11 +3,14 @@
  * - Phiếu nhận (intake): reception tạo/sửa; đính kèm form qua /attachments owner 'sample_intake'.
  * - Phiếu chuyển (dispatch): reception thêm chỉ tiêu + phòng lab → notify lab; lab đổi status → notify reception.
  */
-import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost, apiPut, apiUploadForm } from '@/lib/api';
+import {
+  apiDelete, apiDownload, apiGet, apiGetPaged, apiPatch, apiPost, apiPut, apiUploadForm, saveBlob,
+} from '@/lib/api';
 import type {
   CustomerInfoRequest, DispatchStatus, IntakeContact, IntakeStatus, PaymentStatus,
   SampleDispatch, SampleIntake, TestParameter,
 } from '@/types';
+import type { IntakeFormFields } from '@/types/intakeForm';
 
 export interface IntakeFilters {
   q?: string;
@@ -21,7 +24,7 @@ export function listIntakes(f: IntakeFilters = {}) {
 export function getIntake(id: string) {
   return apiGet<SampleIntake>(`/intakes/${id}`);
 }
-export interface IntakeBody {
+export interface IntakeBody extends Omit<IntakeFormFields, 'remaining_amount' | 'previous_status'> {
   /** Mã số mẫu do nhân viên nhận mẫu tự đặt; bỏ trống thì backend sinh mã dự phòng. */
   code?: string | null;
   /** m33 — id khách trong sổ; null = khách vãng lai (các ô dưới vẫn là bản chụp). */
@@ -49,6 +52,21 @@ export function createIntake(body: IntakeBody) {
 }
 export function updateIntake(id: string, body: Partial<IntakeBody> & { status?: string }) {
   return apiPatch<SampleIntake>(`/intakes/${id}`, body);
+}
+
+/** m56 — quay phiếu về bước trước để sửa (bắt buộc lý do). */
+export function revertIntake(id: string, reason: string) {
+  return apiPost<SampleIntake>(`/intakes/${id}/revert`, { reason });
+}
+
+/** m56 — Sổ nhận mẫu BM 6.4/07/RIBE (PDF). Ngày dạng yyyy-mm-dd. */
+export async function downloadIntakeRegister(p: { date_from?: string; date_to?: string; include_cancelled?: boolean }) {
+  const params: Record<string, string> = {};
+  if (p.date_from) params.date_from = p.date_from;
+  if (p.date_to) params.date_to = p.date_to;
+  if (p.include_cancelled) params.include_cancelled = 'true';
+  const { blob, filename } = await apiDownload('/intakes/register.pdf', params);
+  saveBlob(blob, filename || 'So-nhan-mau.pdf');
 }
 
 // ── m28: Trạng thái phiếu + thanh toán ──────────────────────────
