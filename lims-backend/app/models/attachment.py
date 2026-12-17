@@ -32,6 +32,8 @@ VALID_OWNER_TYPES = (
     "training_certificate",
     # m46 — tệp phiếu kết quả thử nghiệm đã phát hành (BM 7.8/01/RIBE)
     "test_report",
+    # m55 — minh chứng theo từng tiêu chí của phiếu đánh giá viên chức
+    "eval_item",
 )
 
 

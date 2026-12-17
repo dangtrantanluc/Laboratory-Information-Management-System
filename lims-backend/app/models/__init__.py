@@ -105,6 +105,12 @@ from app.models.lab_access import LabAccessCard
 # --- m54: Báo cáo mẫu phân tích theo quý (lab nhập, Văn phòng tổng hợp) ---
 from app.models.quarterly_sample_report import QuarterlyReport, QuarterlyReportItem, QuarterlyReportItemCriterion
 
+# --- m55: Đánh giá, xếp loại chất lượng viên chức (nội bộ Viện) ---
+from app.models.staff_evaluation import (
+    EvalBonusItem, EvalForm, EvalFormItem, EvalPeriod, EvalPeriodCouncil, EvalTemplate,
+    EvalTemplateCriterion, EvalTemplateGroup, EvalTemplateLevel,
+)
+
 # --- M20: Web Push (popup thông báo desktop) ---
 from app.models.push_subscription import PushSubscription
 
@@ -198,4 +204,14 @@ __all__ = [
     "QuarterlyReport",
     "QuarterlyReportItem",
     "QuarterlyReportItemCriterion",
+    # m55
+    "EvalTemplate",
+    "EvalTemplateGroup",
+    "EvalTemplateCriterion",
+    "EvalTemplateLevel",
+    "EvalPeriod",
+    "EvalPeriodCouncil",
+    "EvalForm",
+    "EvalFormItem",
+    "EvalBonusItem",
 ]

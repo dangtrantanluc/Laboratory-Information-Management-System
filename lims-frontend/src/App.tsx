@@ -30,6 +30,7 @@ const HrProfileDetail = lazy(() => import('@/pages/HrProfileDetail').then((m) =>
 const HrProfiles = lazy(() => import('@/pages/HrProfiles').then((m) => ({ default: m.HrProfiles })));
 const Improvements = lazy(() => import('@/pages/Improvements').then((m) => ({ default: m.Improvements })));
 const LabAccessCards = lazy(() => import('@/pages/LabAccessCards').then((m) => ({ default: m.LabAccessCards })));
+const StaffEvaluations = lazy(() => import('@/pages/StaffEvaluations').then((m) => ({ default: m.StaffEvaluations })));
 const QuarterlySampleReports = lazy(() => import('@/pages/QuarterlySampleReports').then((m) => ({ default: m.QuarterlySampleReports })));
 const LabRegistrations = lazy(() => import('@/pages/LabRegistrations').then((m) => ({ default: m.LabRegistrations })));
 const MonthlyReport = lazy(() => import('@/pages/MonthlyReport').then((m) => ({ default: m.MonthlyReport })));
@@ -70,6 +71,7 @@ import {
   canViewForms,
   canViewLabAccessCards,
   canViewQuarterlyReports,
+  canSelfEvaluate,
   canViewIntake,
   canViewLabReg,
   canViewSamples,
@@ -317,6 +319,14 @@ export default function App() {
           element={
             <RequireAccess allow={canViewLabReg}>
               <LabRegistrations />
+            </RequireAccess>
+          }
+        />
+        <Route
+          path="/staff-evaluations"
+          element={
+            <RequireAccess allow={canSelfEvaluate}>
+              <StaffEvaluations />
             </RequireAccess>
           }
         />

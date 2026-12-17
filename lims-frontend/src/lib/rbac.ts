@@ -317,6 +317,11 @@ export function canManageLabAccessCards(user: CurrentUser | null): boolean {
   return hasPermission(user, 'lab_access_card', 'manage') || user?.role === 'admin';
 }
 
+// ── m55: Đánh giá, xếp loại chất lượng viên chức (nội bộ Viện) ──
+export function canSelfEvaluate(user: CurrentUser | null): boolean {
+  return hasPermission(user, 'staff_evaluation', 'self');
+}
+
 // ── m54: Báo cáo mẫu phân tích theo quý ─────────────────────────
 /** Xem: lab (phòng mình), Văn phòng / admin / Ban lãnh đạo (toàn Viện). */
 export function canViewQuarterlyReports(user: CurrentUser | null): boolean {

@@ -46,6 +46,7 @@ from app.routers import (
     notifications,
     push,
     quarterly_sample_reports,
+    staff_evaluations,
     quotations,
     rbac,
     reporting,
@@ -247,5 +248,7 @@ app.include_router(test_reports.router, prefix=api)
 app.include_router(lab_access.router, prefix=api)
 # --- m54: Báo cáo mẫu phân tích theo quý (lab nhập, Văn phòng tổng hợp) ---
 app.include_router(quarterly_sample_reports.router, prefix=api)
+# --- m55: Đánh giá, xếp loại chất lượng viên chức (nội bộ Viện) ---
+app.include_router(staff_evaluations.router, prefix=api)
 # --- M6: Reporting & Analytics (module cuối, tầng tổng hợp chéo) ---
 app.include_router(reporting.router, prefix=api)
