@@ -7,6 +7,7 @@ import {
   canManageUsers,
   canViewAudit,
   canViewQuarterlyReports,
+  canSelfEvaluate,
 } from '@/lib/rbac';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -100,6 +101,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // nhập liệu định kỳ, và nhóm kia đóng mặc định ở cuối menu nên lab không thấy.
       { to: '/quarterly-sample-reports', label: 'Báo cáo phân tích mẫu', icon: TestTubes, can: canViewQuarterlyReports },
       { to: '/activity-reports', label: 'Báo cáo hoạt động', icon: ClipboardList, roles: REPORTERS },
+      // m55 — tự đánh giá cuối năm; Hội đồng / lãnh đạo / Văn phòng dùng cùng trang (tab Tổng hợp).
+      { to: '/staff-evaluations', label: 'Đánh giá viên chức', icon: Award, can: canSelfEvaluate },
     ],
   },
   {

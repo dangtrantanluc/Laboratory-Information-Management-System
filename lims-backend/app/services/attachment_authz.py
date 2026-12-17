@@ -437,6 +437,19 @@ def _write_test_report(db: Session, user: CurrentUser, owner_id: uuid.UUID) -> N
     test_report_service.assert_can_write_files(db, user=user, report_id=owner_id)
 
 
+# ── m55: minh chứng phiếu đánh giá viên chức ─────────────────────────────
+def _read_eval_item(db: Session, user: CurrentUser, owner_id: uuid.UUID) -> None:
+    from app.services import staff_eval_service
+
+    staff_eval_service.authz_read_item(db, user, owner_id)
+
+
+def _write_eval_item(db: Session, user: CurrentUser, owner_id: uuid.UUID) -> None:
+    from app.services import staff_eval_service
+
+    staff_eval_service.authz_write_item(db, user, owner_id)
+
+
 # ═══════════════════════════ Bảng định tuyến ═══════════════════════════
 #
 # CHỈ những owner_type có mặt ở đây mới truy cập được. Các giá trị còn lại trong
@@ -460,6 +473,7 @@ _READ_GUARDS: dict[str, Guard] = {
     "sample_intake": _read_intake,
     "sample_dispatch": _read_dispatch,
     "test_report": _read_test_report,
+    "eval_item": _read_eval_item,
 }
 
 _WRITE_GUARDS: dict[str, Guard] = {
@@ -478,6 +492,7 @@ _WRITE_GUARDS: dict[str, Guard] = {
     "sample_intake": _write_intake,
     "sample_dispatch": _write_dispatch,
     "test_report": _write_test_report,
+    "eval_item": _write_eval_item,
 }
 
 
