@@ -8,7 +8,62 @@ from pydantic import BaseModel, Field
 DispatchStatus = Literal["sent", "received", "in_progress", "done", "returned"]
 
 
-class CreateIntakeRequest(BaseModel):
+# ===== m56: đủ trường BM 7.1.01 =====
+class IntakeFormOptions(BaseModel):
+    """Các ô tick trên BM 7.1.01. Danh sách vì phiếu giấy cho tick nhiều ô cùng lúc
+    (vd. phiếu kết quả cả tiếng Việt lẫn tiếng Anh, trả trực tiếp kèm e-mail)."""
+    method_by: list[Literal["ribe", "customer", "other"]] = Field(default_factory=list)
+    method_other: Optional[str] = Field(default=None, max_length=255)
+    subcontract: Optional[Literal["required", "not_required"]] = None
+    result_languages: list[Literal["vi", "en"]] = Field(default_factory=list)
+    result_fax: bool = False
+    return_methods: list[Literal["direct", "mail", "email"]] = Field(default_factory=list)
+    return_sample: bool = False
+
+    model_config = {"extra": "forbid"}
+
+
+class SampleLineIn(BaseModel):
+    """Một dòng bảng mẫu trên BM 7.1.01 — chữ tự do, ghi đúng như trên phiếu."""
+    sample_name: str = Field(min_length=1, max_length=500)
+    quantity: Optional[int] = Field(default=None, ge=1, le=100000)
+    tests: Optional[str] = Field(default=None, max_length=4000)
+    method: Optional[str] = Field(default=None, max_length=2000)
+    description: Optional[str] = Field(default=None, max_length=4000)
+
+    model_config = {"extra": "forbid"}
+
+
+class SampleLineOut(BaseModel):
+    id: uuid.UUID
+    sample_name: str
+    quantity: Optional[int] = None
+    tests: Optional[str] = None
+    method: Optional[str] = None
+    description: Optional[str] = None
+
+
+class _IntakeFormFields(BaseModel):
+    sample_type: Optional[str] = Field(default=None, max_length=255)
+    form_options: Optional[IntakeFormOptions] = None
+    fax: Optional[str] = Field(default=None, max_length=50)
+    invoice_info: Optional[str] = Field(default=None, max_length=2000)
+    mail_address: Optional[str] = Field(default=None, max_length=500)
+    recipient_info: Optional[str] = Field(default=None, max_length=255)
+    # Tiền là chuỗi số — cùng quy ước với paid_amount, tránh sai số float.
+    fee_amount: Optional[str] = Field(default=None, max_length=24)
+    advance_amount: Optional[str] = Field(default=None, max_length=24)
+    sample_lines: Optional[list[SampleLineIn]] = Field(default=None, max_length=200)
+
+
+class RevertIntakeRequest(BaseModel):
+    """Quay phiếu về bước trước để sửa — bắt buộc lý do, vì phiếu đã đóng là hồ sơ."""
+    reason: str = Field(min_length=3, max_length=2000)
+
+    model_config = {"extra": "forbid"}
+
+
+class CreateIntakeRequest(_IntakeFormFields):
     # Mã số mẫu do nhân viên nhận mẫu TỰ ĐẶT (khớp sổ tay/nhãn dán trên mẫu).
     # Để trống thì service sinh mã dự phòng NM-<năm>-<số thứ tự>.
     code: Optional[str] = Field(default=None, max_length=32)
@@ -36,7 +91,7 @@ class CreateIntakeRequest(BaseModel):
     condition_note: Optional[str] = Field(default=None, max_length=4000)
 
 
-class UpdateIntakeRequest(BaseModel):
+class UpdateIntakeRequest(_IntakeFormFields):
     # Sửa được để chữa mã gõ nhầm — service kiểm trùng trước khi ghi.
     code: Optional[str] = Field(default=None, max_length=32)
     customer_id: Optional[uuid.UUID] = None
@@ -441,6 +496,18 @@ class IntakeOut(BaseModel):
     # m46 — đã phát hành phiếu kết quả (BM 7.8/01) hay chưa. Cùng luật với BR-08 chặn
     # chuyển phiếu sang "Đã trả kết quả".
     has_test_report: Optional[bool] = None
+    # m56 — đủ trường BM 7.1.01 + bước có thể quay lại.
+    sample_type: Optional[str] = None
+    form_options: Optional[dict] = None
+    fax: Optional[str] = None
+    invoice_info: Optional[str] = None
+    mail_address: Optional[str] = None
+    recipient_info: Optional[str] = None
+    fee_amount: Optional[str] = None
+    advance_amount: Optional[str] = None
+    remaining_amount: Optional[str] = None
+    sample_lines: list[SampleLineOut] = []
+    previous_status: Optional[str] = None
 
 
 class IntakeResponse(BaseModel):

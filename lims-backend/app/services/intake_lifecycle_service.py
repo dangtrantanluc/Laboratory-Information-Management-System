@@ -199,3 +199,48 @@ def update_payment(
     db.commit()
     db.refresh(it)
     return flow._serialize_intake(db, it, user=user)
+
+
+def revert_status(
+    db: Session, *, user: CurrentUser, intake_id: uuid.UUID, reason: str,
+    correlation_id: Optional[str], ip: Optional[str],
+) -> dict:
+    """Đưa phiếu về bước trước để sửa (m56) — kể cả phiếu đã trả kết quả / đã huỷ.
+
+    Phiếu đã đóng khoá mọi trường (W14) vì đó là hồ sơ. Sửa sai sau khi đóng là nhu cầu
+    có thật, nên mở một đường CÓ KIỂM SOÁT thay vì nới khoá: chỉ vai trò quyết định
+    được làm, bắt buộc lý do, và để lại vết INTAKE_STATUS_REVERT trong nhật ký.
+    """
+    from app.services import intake_form_service as form_svc
+
+    _assert_can_decide(user)
+    reason = (reason or "").strip()
+    if len(reason) < 3:
+        raise AppException(ErrorCode.VALIDATION_ERROR, "Ghi rõ lý do quay lại bước trước", 400)
+    it = _get_or_404(db, intake_id)
+    prev = form_svc.previous_status(db, it)
+    if prev is None:
+        raise AppException(
+            ErrorCode.INVALID_TRANSITION, f"Phiếu {it.code} đang ở bước đầu tiên", 409,
+        )
+    old = it.status
+    it.status = prev
+    if old == "rejected":
+        # Quyết định từ chối đã bị huỷ — giữ trong nhật ký, không giữ trên phiếu.
+        it.rejected_reason = None
+        it.decided_by = None
+        it.decided_at = None
+    line = (
+        f"[Quay lại '{INTAKE_STATUS_LABELS.get(old, old)}' → "
+        f"'{INTAKE_STATUS_LABELS.get(prev, prev)}'] {reason}"
+    )
+    it.note = f"{it.note}\n{line}" if it.note else line
+    it.updated_by = user.id
+    it.updated_at = datetime.now(timezone.utc)
+    audit_service.log_action(
+        db, action="INTAKE_STATUS_REVERT", resource="sample_intake", user_id=user.id,
+        resource_id=it.id, correlation_id=correlation_id, ip=ip,
+        detail={"code": it.code, "from": old, "to": prev, "reason": reason},
+    )
+    db.commit()
+    return flow.get_intake(db, intake_id=it.id, user=user)

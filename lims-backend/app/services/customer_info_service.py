@@ -26,7 +26,11 @@ MASKED_ROLES = ("staff", "lab_manager")
 # Vai trò được duyệt yêu cầu (Phòng nhận mẫu + quản trị).
 APPROVER_ROLES = ("reception", "admin")
 # Các field PII bị ẩn.
-PII_FIELDS = ("customer_name", "address", "tax_code", "contact_person", "phone", "email")
+PII_FIELDS = (
+    "customer_name", "address", "tax_code", "contact_person", "phone", "email",
+    # m56 — các ô BM 7.1.01 cũng chỉ đích danh khách hàng.
+    "fax", "invoice_info", "mail_address", "recipient_info",
+)
 # m33 — khoá ngoại tới master data: KHÔNG che thì khối lab lấy id gọi GET /customers/{id}
 # (staff và lab_manager đều nằm trong read_roles của router customers) là đọc lại được
 # đúng những field vừa che ở trên. Xoá hẳn khỏi payload thay vì gắn placeholder vì đây

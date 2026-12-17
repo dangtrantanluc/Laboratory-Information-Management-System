@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.error_codes import ErrorCode
 from app.core.deps import CurrentUser
-from app.core.exceptions import AppException, conflict, not_found
+from app.core.exceptions import AppException, not_found
 from app.models.attachment import Attachment
 from app.models.customer import Customer
 from app.models.department import Department
@@ -23,6 +23,9 @@ from app.models.sample_flow import (
 )
 from app.models.user import User
 from app.services import audit_service, customer_info_service, intake_item_service
+from app.services import intake_form_service as form_svc
+# m56 — sinh/kiểm mã phiếu và đọc ngày hẹn tách sang intake_code_service (trần kích thước).
+from app.services.intake_code_service import _parse_due_date, _resolve_intake_code  # noqa: F401
 from app.services import dispatch_result_bridge as result_bridge
 from app.services import sample_flow_notify as flow_notify
 
@@ -71,67 +74,7 @@ _UPDATABLE_INTAKE_FIELDS = (
     "return_method",
     "fee_note",
     "other_request",
-)
-
-
-def _next_intake_code(db: Session) -> str:
-    """Mã dự phòng khi nhân viên để trống ô "Mã số mẫu" — KHÔNG còn là đường mặc định.
-
-    Lấy MAX(số thứ tự)+1 chứ không phải COUNT(*)+1: đếm bản ghi thì chỉ cần xoá một
-    phiếu là mã kế tiếp trùng với mã đã cấp, và người dùng nhận 409 từ uq_intake_code
-    mà không hiểu vì sao.
-    """
-    year = datetime.now(timezone.utc).year
-    prefix = f"NM-{year}-"
-    last = db.execute(
-        select(SampleIntake.code).where(SampleIntake.code.like(f"{prefix}%"))
-        .order_by(SampleIntake.code.desc()).limit(1)
-    ).scalar_one_or_none()
-    seq = 1
-    if last:
-        try:
-            seq = int(last.rsplit("-", 1)[1]) + 1
-        except (IndexError, ValueError):
-            # Mã do người dùng tự đặt có thể không theo khuôn — bỏ qua, không để
-            # một mã lạ làm hỏng đường sinh mã dự phòng.
-            seq = 1
-    return f"{prefix}{seq:04d}"
-
-
-def _resolve_intake_code(
-    db: Session, raw: Optional[str], *, exclude_id: Optional[uuid.UUID] = None
-) -> str:
-    """Chuẩn hoá mã phiếu do nhân viên nhập; bỏ trống thì sinh mã dự phòng.
-
-    Kiểm trùng ở tầng service để trả 409 có thông báo tiếng Việt, thay vì để
-    UniqueConstraint uq_intake_code nổ IntegrityError thành 500.
-    """
-    code = (raw or "").strip()
-    if not code:
-        return _next_intake_code(db)
-    conds = [SampleIntake.code == code]
-    if exclude_id is not None:
-        conds.append(SampleIntake.id != exclude_id)
-    dup = db.execute(select(SampleIntake.id).where(*conds)).scalar_one_or_none()
-    if dup is not None:
-        raise conflict(ErrorCode.DUPLICATE_CODE, f"Mã phiếu '{code}' đã tồn tại")
-    return code
-
-
-def _parse_due_date(raw: Optional[str]):
-    """Chuyển ô "ngày hẹn trả" (text tự do) sang kiểu ngày, hoặc None (m39).
-
-    Ô gốc `due_date` GIỮ NGUYÊN thứ nhân viên gõ — nó đã in ra phiếu. Cột `due_date_at`
-    chỉ là bản so sánh được để tính quá hạn; không phân giải nổi ("cuối tháng 3") thì
-    để None, KHÔNG đoán, vì một hạn sai âm thầm còn tệ hơn không có hạn.
-    """
-    s = (raw or "").strip()
-    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
-        try:
-            return datetime.strptime(s, fmt).date()
-        except ValueError:
-            continue
-    return None
+) + form_svc.FORM_FIELDS  # m56 — đủ trường BM 7.1.01
 
 
 def _files_of(db: Session, owner_type: str, owner_id: uuid.UUID) -> list[dict]:
@@ -261,6 +204,7 @@ def _serialize_intake(
         # "KQ" từ cờ này, nên nhân viên quầy nhìn sổ là biết phiếu nào còn nợ khách,
         # thay vì phải mở từng phiếu ra xem.
         "has_test_report": _has_test_report(db, it.id),
+        **form_svc.serialize(db, it),
     }
     if with_dispatches:
         rows = db.execute(
@@ -314,14 +258,14 @@ def get_intake(db: Session, *, intake_id: uuid.UUID, user: CurrentUser) -> dict:
     it = db.get(SampleIntake, intake_id)
     if it is None:
         raise not_found("Không tìm thấy phiếu nhận mẫu")
-    return _serialize_intake(db, it, user=user)
+    return {**_serialize_intake(db, it, user=user), "previous_status": form_svc.previous_status(db, it)}
 
 
 def create_intake(
     db: Session, *, user: CurrentUser, fields: dict,
     correlation_id: Optional[str], ip: Optional[str],
 ) -> dict:
-    fields = dict(fields)
+    fields, lines = form_svc.prepare(fields)
     fields["customer_name"] = str(fields.get("customer_name", "")).strip()
     _assert_customer_exists(db, fields.get("customer_id"))
     # Chặn ở service để trả 400 có thông báo nghiệp vụ; nếu để CHECK
@@ -348,6 +292,8 @@ def create_intake(
     )
     db.add(it)
     db.flush()
+    if lines:
+        form_svc.replace_lines(db, it.id, lines)
     audit_service.log_action(
         db, action="INTAKE_CREATE", resource="sample_intake", user_id=user.id,
         resource_id=it.id, correlation_id=correlation_id, ip=ip, detail={"code": it.code},
@@ -364,6 +310,9 @@ def update_intake(
     it = db.get(SampleIntake, intake_id)
     if it is None:
         raise not_found("Không tìm thấy phiếu nhận mẫu")
+    changes, lines = form_svc.prepare(changes)
+    if lines is not None:
+        changes["sample_lines"] = True  # để _assert_intake_editable khoá bảng mẫu khi phiếu đã đóng
     if "customer_id" in changes:
         _assert_customer_exists(db, changes["customer_id"])
     if "code" in changes:
@@ -385,6 +334,9 @@ def update_intake(
     for k in _UPDATABLE_INTAKE_FIELDS:
         if k in changes:
             setattr(it, k, changes[k])
+    if lines is not None:
+        form_svc.replace_lines(db, it.id, lines)
+        _detail["sample_lines"] = len(lines)
     if "due_date" in changes:
         it.due_date_at = _parse_due_date(changes["due_date"])
     it.updated_by = user.id
@@ -400,7 +352,7 @@ def update_intake(
 # ===== Dispatches =====
 # Trường KHOÁ sau khi phiếu đóng — chúng là danh tính pháp lý của hồ sơ đã phát hành.
 # `note` vẫn ghi được: ghi chú bổ sung sau khi trả kết quả là nghiệp vụ bình thường.
-_LOCKED_AFTER_CLOSE = tuple(f for f in _UPDATABLE_INTAKE_FIELDS if f != "note")
+_LOCKED_AFTER_CLOSE = tuple(f for f in _UPDATABLE_INTAKE_FIELDS if f != "note") + ("sample_lines",)
 _CLOSED_STATUSES = ("completed", "cancelled", "rejected")
 
 

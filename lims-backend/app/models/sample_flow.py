@@ -13,7 +13,7 @@ from sqlalchemy import (
     Boolean, CheckConstraint, Date, ForeignKey, Integer, Numeric, SmallInteger, String, Text,
     UniqueConstraint, text,
 )
-from sqlalchemy.dialects.postgresql import UUID, TIMESTAMP
+from sqlalchemy.dialects.postgresql import JSONB, UUID, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -120,6 +120,20 @@ class SampleIntake(Base):
     return_method: Mapped[str | None] = mapped_column(String(20), nullable=True)  # direct|mail|email
     fee_note: Mapped[str | None] = mapped_column(String(500), nullable=True)  # lệ phí/ứng trước/còn lại
     other_request: Mapped[str | None] = mapped_column(Text, nullable=True)  # yêu cầu khác
+    # m56 — đủ trường BM 7.1.01. `sample_type` là TÊN/LOẠI MẪU chung (cột "Tên mẫu" của
+    # sổ nhận mẫu BM 6.4/07); `description` là MÔ TẢ MẪU — trước m56 hai thứ bị gộp.
+    sample_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Các ô tick (phương pháp của ai, nhà thầu phụ, ngôn ngữ, cách trả, nhận lại mẫu) —
+    # kiểm kiểu ở schemas.sample_flow.IntakeFormOptions.
+    form_options: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    fax: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    invoice_info: Mapped[str | None] = mapped_column(Text, nullable=True)  # thông tin xuất HĐ
+    mail_address: Mapped[str | None] = mapped_column(String(500), nullable=True)  # địa chỉ gửi thư
+    recipient_info: Mapped[str | None] = mapped_column(String(255), nullable=True)  # tên/SĐT người nhận
+    fee_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)  # lệ phí
+    advance_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)  # ứng trước
     # m42 — việc ĐẦU TIÊN nhân viên quầy làm với mẫu vật lý: đếm và xem tình trạng.
     # Trước đây không có chỗ ghi, dù cột cùng tên đã tồn tại ở bảng `samples` của M1
     # (mà quầy không chạm tới).
@@ -473,4 +487,37 @@ class IntakeContact(Base):
         # người (Q4), gỡ ràng buộc này — nhưng "kết quả giao cho ai" mà mơ hồ thì
         # tính năng mất ý nghĩa, nên đừng gỡ trước khi có xác nhận.
         UniqueConstraint("intake_id", "role", name="uq_intake_contact_role"),
+    )
+
+
+class IntakeSampleLine(Base):
+    """Một dòng của bảng mẫu trên phiếu nhận BM 7.1.01 (m56).
+
+    Ghi ĐÚNG những gì khách/quầy viết lên phiếu: tên mẫu kèm ký hiệu, số lượng, chỉ
+    tiêu, phương pháp, mô tả mẫu — đều là chữ tự do. Khác `IntakeItem` (một chỉ tiêu
+    đã định giá để báo giá) và `SampleDispatch` (việc giao cho phòng lab). Sổ nhận mẫu
+    BM 6.4/07 in mỗi dòng này thành một hàng con dưới phiếu.
+    """
+
+    __tablename__ = "intake_sample_lines"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    intake_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sample_intakes.id", ondelete="CASCADE"), nullable=False
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    sample_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tests: Mapped[str | None] = mapped_column(Text, nullable=True)
+    method: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+    __table_args__ = (
+        CheckConstraint("quantity IS NULL OR quantity >= 1", name="ck_isl_quantity"),
+        CheckConstraint("length(btrim(sample_name)) > 0", name="ck_isl_name"),
     )

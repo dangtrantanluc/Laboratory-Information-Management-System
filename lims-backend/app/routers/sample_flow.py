@@ -5,11 +5,15 @@
   (dispatch:update) → notify lại reception. File qua /attachments owner_type 'sample_intake'|'sample_dispatch'.
 """
 import uuid
+from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import AppException
+from app.core.error_codes import ErrorCode
+from app.core.rate_limit import rate_limit
 from app.core.request_meta import client_ip
 from app.core.deps import CurrentUser, require_permission
 from app.core.responses import ok, paginated, normalize_pagination
@@ -29,6 +33,7 @@ from app.schemas.sample_flow import (
     IntakeResponse,
     IntakeContactListResponse,
     RecordIntakeConditionRequest,
+    RevertIntakeRequest,
     SetIntakeContactsRequest,
     UpdateIntakeItemRequest,
     SubmitDispatchResultRequest,
@@ -40,7 +45,9 @@ from app.schemas.sample_flow import (
     UpdateTestParameterRequest,
 )
 from app.core.deps import get_current_user
+from app.services import audit_service
 from app.services import customer_info_service as cir_svc
+from app.services import intake_register_pdf as register_pdf
 from app.services import dispatch_result_bridge as result_bridge
 from app.services import intake_item_service as item_svc
 from app.services import intake_contact_service as contact_svc
@@ -83,6 +90,44 @@ def create_intake(
     return ok(data)
 
 
+# Khai báo TRƯỚC /intakes/{intake_id}: nếu không, "register.pdf" bị bắt làm intake_id.
+@router.get(
+    "/intakes/register.pdf",
+    response_class=Response,
+    dependencies=[Depends(rate_limit("intake-register-export", limit=10, window_seconds=60))],
+)
+def export_intake_register(
+    request: Request,
+    date_from: Optional[date] = Query(default=None),
+    date_to: Optional[date] = Query(default=None),
+    include_cancelled: bool = Query(default=False),
+    user: CurrentUser = Depends(require_permission("intake", "read")),
+    db: Session = Depends(get_db),
+):
+    """m56 — Sổ nhận mẫu BM 6.4/07/RIBE (PDF A4 ngang). Chứa PII khách hàng nên chỉ
+    vai trò không bị che (Phòng nhận mẫu, lãnh đạo, QMS, admin) được xuất."""
+    if not svc._privileged(user):
+        raise AppException(ErrorCode.FORBIDDEN, "Chỉ Phòng nhận mẫu / lãnh đạo được xuất sổ nhận mẫu", 403)
+    if date_from and date_to and date_from > date_to:
+        raise AppException(ErrorCode.VALIDATION_ERROR, "Từ ngày phải trước đến ngày", 400)
+    rows = register_pdf.collect(db, date_from=date_from, date_to=date_to, include_cancelled=include_cancelled)
+    note = ""
+    if date_from or date_to:
+        note = f"Từ {date_from.strftime('%d/%m/%Y') if date_from else '…'} đến " \
+               f"{date_to.strftime('%d/%m/%Y') if date_to else '…'}"
+    pdf = register_pdf.render(rows, title_note=note)
+    audit_service.log_action(
+        db, action="INTAKE_REGISTER_EXPORT", resource="sample_intake", user_id=user.id,
+        correlation_id=_cid(request), ip=client_ip(request),
+        detail={"from": str(date_from) if date_from else None, "to": str(date_to) if date_to else None,
+                "rows": len(rows)},
+    )
+    db.commit()
+    name = f"So-nhan-mau{'_' + str(date_from) if date_from else ''}{'_' + str(date_to) if date_to else ''}.pdf"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @router.get("/intakes/{intake_id}")
 def get_intake(
     intake_id: uuid.UUID,
@@ -119,6 +164,21 @@ def change_intake_status(
     """Đổi trạng thái phiếu theo luồng: tiếp nhận → báo giá → đồng ý → thanh toán → chuyển lab → trả KQ."""
     return ok(lifecycle_svc.change_status(
         db, user=user, intake_id=intake_id, new_status=body.status, note=body.note,
+        correlation_id=_cid(request), ip=client_ip(request),
+    ))
+
+
+@router.post("/intakes/{intake_id}/revert", response_model=IntakeResponse)
+def revert_intake_status(
+    intake_id: uuid.UUID,
+    body: RevertIntakeRequest,
+    request: Request,
+    user: CurrentUser = Depends(require_permission("intake", "manage")),
+    db: Session = Depends(get_db),
+):
+    """m56 — quay phiếu về bước trước để sửa (bắt buộc lý do, có vết nhật ký)."""
+    return ok(lifecycle_svc.revert_status(
+        db, user=user, intake_id=intake_id, reason=body.reason,
         correlation_id=_cid(request), ip=client_ip(request),
     ))
 
